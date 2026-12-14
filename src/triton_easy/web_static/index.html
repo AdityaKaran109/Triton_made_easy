@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Triton Made Easy — GPU-Aware Model Converter for NVIDIA Triton</title>
+  <style>
+    :root {
+      --bg: #070b11;
+      --bg-elevated: #0f1623;
+      --bg-card: #131c2c;
+      --bg-input: #0a101a;
+      --border: #1e2d44;
+      --border-bright: #2e4568;
+      --text: #e8eef7;
+      --text-muted: #8ea3c2;
+      --nvidia: #76b900;
+      --nvidia-bright: #8ee000;
+      --nvidia-glow: rgba(118, 185, 0, 0.18);
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 12% 0%, rgba(118, 185, 0, 0.10), transparent 38%),
+                  radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.08), transparent 36%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 28px 48px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--nvidia), #4d8a00);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 20px;
+      color: #061000;
+      box-shadow: 0 0 24px var(--nvidia-glow);
+    }
+
+    .brand h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .host-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--nvidia-bright);
+      box-shadow: 0 0 10px var(--nvidia-bright);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 22px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 12px;
+      width: fit-content;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--nvidia);
+      color: #071100;
+      box-shadow: 0 4px 16px var(--nvidia-glow);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .card h2 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .form-group { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus { border-color: var(--nvidia); }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      gap: 18px;
+      margin: 12px 0 16px;
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .checkbox-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--text);
+      font-weight: 500;
+      margin: 0;
+      cursor: pointer;
+    }
+    .checkbox-row input { accent-color: var(--nvidia); width: 16px; height: 16px; }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 10px 18px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--nvidia-bright), var(--nvidia));
+      color: #061000;
+      box-shadow: 0 6px 20px var(--nvidia-glow);
+    }
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text);
+      border: 1px solid var(--border-bright);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 820px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .kpi {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 13px 14px;
+    }
+    .kpi .k-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+    .kpi .k-val {
+      font-size: 17px;
+      font-weight: 700;
+      margin-top: 4px;
+      color: var(--text);
+    }
+    .kpi .k-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .badge-ok { background: rgba(118, 185, 0, 0.2); color: var(--nvidia-bright); border: 1px solid rgba(118, 185, 0, 0.45); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .badge-err { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .badge-info { background: rgba(56, 189, 248, 0.16); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.4); }
+
+    .notice-box {
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 14px;
+      font-size: 13px;
+      color: #fde68a;
+    }
+    .notice-box li { margin-left: 18px; margin-top: 4px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+    code, pre {
+      font-family: var(--mono);
+    }
+    pre {
+      background: #060a10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 12.5px;
+      color: #cfe4ff;
+      overflow-x: auto;
+      max-height: 410px;
+      line-height: 1.5;
+    }
+
+    .file-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .file-chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-family: var(--mono);
+      cursor: pointer;
+    }
+    .file-chip.active, .file-chip:hover {
+      border-color: var(--nvidia);
+      color: var(--nvidia-bright);
+    }
+
+    .preset-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .preset-chip {
+      background: rgba(56, 189, 248, 0.10);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--cyan);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-chip:hover { background: rgba(56, 189, 248, 0.2); }
+
+    .docker-tag {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: #060a10;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      color: var(--nvidia-bright);
+      margin: 10px 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(7, 17, 0, 0.35);
+      border-top-color: #071100;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">T</div>
+        <div>
+          <h1>Triton Made Easy <span class="badge badge-ok" style="margin-left:8px;vertical-align:middle;">v0.1.0</span></h1>
+          <p>Convert YOLOv5–v11, ONNX, PyTorch &amp; TensorFlow models into NVIDIA Triton Inference Server repositories</p>
+        </div>
+      </div>
+      <div class="host-pill" id="host-pill">
+        <span class="dot"></span>
+        <span id="host-gpu-text">Detecting local GPU...</span>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="advisor">1. GPU &amp; Driver Advisor</button>
+      <button class="tab-btn" data-tab="convert">2. Convert Model to Triton</button>
+      <button class="tab-btn" data-tab="matrix">3. GPU Compatibility Matrix</button>
+    </div>
+
+    <!-- TAB 1: GPU & DRIVER ADVISOR -->
+    <section id="tab-advisor" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Target Hardware &amp; Stack</h2>
+          <div class="form-group">
+            <label>Target NVIDIA GPU</label>
+            <select id="adv-gpu"></select>
+          </div>
+          <div class="row-2">
+            <div class="form-group">
+              <label>Model Format</label>
+              <select id="adv-format">
+                <option value="auto">Auto Detect</option>
+                <option value="yolov8" selected>YOLOv8</option>
+                <option value="yolov11">YOLOv11</option>
+                <option value="yolov7">YOLOv7</option>
+                <option value="yolov5">YOLOv5</option>
+                <option value="onnx">ONNX</option>
+                <option value="pytorch">PyTorch (.pt)</option>
+                <option value="torchscript">TorchScript (.pt / .ts)</option>
+                <option value="tensorflow">TensorFlow / Keras</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Target Backend</label>
+              <select id="adv-backend">
+                <option value="auto">Auto (Best)</option>
+                <option value="tensorrt">TensorRT (.plan)</option>
+                <option value="onnxruntime">ONNX Runtime</option>
+                <option value="pytorch">PyTorch LibTorch</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Target Precision</label>
+            <select id="adv-precision">
+              <option value="fp16" selected>FP16 (Recommended)</option>
+              <option value="fp32">FP32</option>
+              <option value="int8">INT8 (Calibrated)</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-check">Analyze Compatibility</button>
+            <button class="btn btn-secondary" id="btn-dry-install">Preview Install Commands</button>
+          </div>
+          <div id="install-preview" style="margin-top:16px;display:none;">
+            <label>Provisioning Commands (.triton-easy-venv)</label>
+            <pre id="install-cmd-text"></pre>
+          </div>
+        </div>
+
+        <div class="card" id="advisor-results">
+          <h2>Compatibility Report <span id="adv-driver-badge" class="badge badge-info">Ready</span></h2>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="k-label">Architecture</div>
+              <div class="k-val" id="kpi-arch">—</div>
+              <div class="k-sub" id="kpi-sm">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Min NVIDIA Driver</div>
+              <div class="k-val" id="kpi-driver">—</div>
+              <div class="k-sub" id="kpi-host-driver">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">CUDA / cuDNN</div>
+              <div class="k-val" id="kpi-cuda">—</div>
+              <div class="k-sub" id="kpi-trt">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Recommended Backend</div>
+              <div class="k-val" id="kpi-backend">—</div>
+              <div class="k-sub" id="kpi-prec">—</div>
+            </div>
+          </div>
+
+          <label>Matching NVIDIA Triton NGC Container</label>
+          <div class="docker-tag">
+            <span id="adv-triton-image">nvcr.io/nvidia/tritonserver:...</span>
+            <span class="badge badge-info" id="adv-driver-hint-tag">Verified Tag</span>
+          </div>
+
+          <label style="margin-top:8px;">Required Python Libraries for Conversion</label>
+          <table>
+            <thead>
+              <tr>
+                <th>Group</th>
+                <th>Packages</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="adv-libs-body"></tbody>
+          </table>
+
+          <div class="notice-box" id="adv-warnings-box" style="display:none;">
+            <strong>Notes &amp; Driver Guidance</strong>
+            <ul id="adv-warnings-list"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CONVERT MODEL -->
+    <section id="tab-convert" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Conversion Job</h2>
+          <div id="demo-presets-wrap" style="display:none;">
+            <label>Quick-Load Local Demo Models</label>
+            <div class="preset-chips" id="demo-presets"></div>
+          </div>
+
+          <div class="form-group">
+            <label>Model File Path (.pt, .onnx, .h5, SavedModel)</label>
+            <input type="text" id="conv-model" placeholder="e.g. demo_models/yolov8n.pt" />
+          </div>
+          <div class="row-2">
+            <div class="form-group">
+              <label>Target GPU</label>
+              <select id="conv-gpu"></select>
+            </div>
+            <div class="form-group">
+              <label>Model Format</label>
+              <select id="conv-format">
+                <option value="auto">Auto Detect</option>
+                <option value="yolov8">YOLOv8</option>
+                <option value="yolov11">YOLOv11</option>
+                <option value="yolov7">YOLOv7</option>
+                <option value="yolov5">YOLOv5</option>
+                <option value="onnx">ONNX</option>
+                <option value="pytorch">PyTorch (.pt)</option>
+                <option value="torchscript">TorchScript (.pt / .ts)</option>
+                <option value="tensorflow">TensorFlow</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="form-group">
+              <label>Annotation Type</label>
+              <select id="conv-annotation">
+                <option value="auto">Auto Detect</option>
+                <option value="yolo_txt">YOLO Detection (.txt)</option>
+                <option value="yolo_seg">YOLO Segmentation</option>
+                <option value="yolo_pose">YOLO Pose</option>
+                <option value="yolo_obb">YOLO OBB</option>
+                <option value="coco_json">COCO JSON</option>
+                <option value="voc_xml">Pascal VOC XML</option>
+                <option value="classification_folder">Classification Folder</option>
+                <option value="none">None</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Dataset / Annotation Folder</label>
+              <input type="text" id="conv-dataset" placeholder="Optional folder for labels &amp; calibration" />
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="form-group">
+              <label>Triton Backend</label>
+              <select id="conv-backend">
+                <option value="auto">Auto (Best for GPU)</option>
+                <option value="onnxruntime">ONNX Runtime</option>
+                <option value="tensorrt">TensorRT (.plan)</option>
+                <option value="pytorch">PyTorch LibTorch</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Precision</label>
+              <select id="conv-precision">
+                <option value="fp16">FP16</option>
+                <option value="fp32">FP32</option>
+                <option value="int8">INT8</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2">
+            <div class="form-group">
+              <label>Input Image Size</label>
+              <input type="number" id="conv-imgsz" value="640" />
+            </div>
+            <div class="form-group">
+              <label>Max Batch Size</label>
+              <input type="number" id="conv-batch" value="8" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Output Folder</label>
+            <input type="text" id="conv-output" value="./triton_output" />
+          </div>
+
+          <div class="checkbox-row">
+            <label><input type="checkbox" id="conv-ensemble" checked /> Build Pre/Post Triton Ensemble</label>
+            <label><input type="checkbox" id="conv-verify" checked /> Run Parity Verification</label>
+          </div>
+
+          <button class="btn btn-primary" id="btn-convert" style="width:100%;">Convert Model to NVIDIA Triton</button>
+        </div>
+
+        <div class="card">
+          <h2>Conversion Output &amp; Repository Inspector <span id="conv-status-badge" class="badge badge-info">Idle</span></h2>
+          <div class="kpi-grid" id="conv-kpis">
+            <div class="kpi">
+              <div class="k-label">Model Name</div>
+              <div class="k-val" id="res-name">—</div>
+              <div class="k-sub" id="res-format">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Triton Backend</div>
+              <div class="k-val" id="res-backend">—</div>
+              <div class="k-sub" id="res-ensemble">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Parity / Smoke Test</div>
+              <div class="k-val" id="res-parity">—</div>
+              <div class="k-sub" id="res-latency">—</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Classes / Task</div>
+              <div class="k-val" id="res-classes">—</div>
+              <div class="k-sub" id="res-task">—</div>
+            </div>
+          </div>
+
+          <label>Inspect Generated Triton Files</label>
+          <div class="file-chips" id="res-file-chips">
+            <span style="color:var(--text-muted);font-size:13px;">Run a conversion to inspect generated config.pbtxt, ensemble, Docker Compose, and client.py</span>
+          </div>
+          <pre id="res-file-viewer">// Output artifacts will appear here after conversion...</pre>
+
+          <div class="notice-box" id="conv-warnings-box" style="display:none;">
+            <strong>Pipeline Notes</strong>
+            <ul id="conv-warnings-list"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MATRIX -->
+    <section id="tab-matrix" class="tab-panel">
+      <div class="card">
+        <h2>Supported NVIDIA GPU Compatibility Matrix</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>GPU</th>
+              <th>Architecture</th>
+              <th>SM</th>
+              <th>VRAM</th>
+              <th>Min Driver (Win / Linux)</th>
+              <th>CUDA</th>
+              <th>TensorRT</th>
+              <th>Triton Image</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let STATE = { gpus: [], host: null, filePreviews: {} };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    async function bootstrap() {
+      const res = await fetch('/api/bootstrap');
+      const data = await res.json();
+      STATE.gpus = data.gpus;
+      STATE.host = data.host;
+
+      const hostEl = document.getElementById('host-gpu-text');
+      if (data.host.primary_gpu) {
+        const g = data.host.primary_gpu;
+        hostEl.textContent = `${g.name} · Driver ${g.driver_version} · ${Math.round(g.memory_total_mb / 1024)} GB VRAM`;
+      } else {
+        hostEl.textContent = `CPU Host · ${data.host.os_name} · Python ${data.host.python_version}`;
+      }
+
+      const opts = ['<option value="auto">Auto Detect Local GPU</option>']
+        .concat(data.gpu_names.map(n => `<option value="${n}">${n}</option>`))
+        .join('');
+      document.getElementById('adv-gpu').innerHTML = opts;
+      document.getElementById('conv-gpu').innerHTML = opts;
+
+      // Populate matrix table
+      document.getElementById('matrix-body').innerHTML = data.gpus.map(g => `
+        <tr>
+          <td><strong>${g.canonical_name}</strong></td>
+          <td>${g.architecture_name}</td>
+          <td><code>${g.sm}</code></td>
+          <td>${g.vram_gb ? g.vram_gb + ' GB' : '—'}</td>
+          <td><code>${g.min_driver_windows} / ${g.min_driver_linux}</code></td>
+          <td>${g.recommended_cuda}</td>
+          <td>${g.tensorrt}</td>
+          <td><code style="color:var(--nvidia-bright)">${g.triton_image}</code></td>
+        </tr>
+      `).join('');
+
+      // Populate detected demo presets if any exist on disk
+      if (data.demo_presets && data.demo_presets.length > 0) {
+        document.getElementById('demo-presets-wrap').style.display = 'block';
+        document.getElementById('demo-presets').innerHTML = data.demo_presets.map((p, i) => `
+          <button class="preset-chip" data-idx="${i}">${p.label}</button>
+        `).join('');
+        document.querySelectorAll('.preset-chip').forEach(ch => {
+          ch.addEventListener('click', () => {
+            const p = data.demo_presets[Number(ch.dataset.idx)];
+            document.getElementById('conv-model').value = p.model_path;
+            document.getElementById('conv-format').value = p.model_format;
+            document.getElementById('conv-annotation').value = p.annotation_type;
+            document.getElementById('conv-dataset').value = p.dataset_dir || '';
+            document.getElementById('conv-imgsz').value = p.imgsz;
+            document.getElementById('conv-output').value = p.output_dir;
+          });
+        });
+      }
+
+      await runCheck();
+
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      if (tab) {
+        const btn = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+        if (btn) btn.click();
+      }
+      if (params.get('preview_install') === '1') {
+        await previewInstall();
+      }
+      const demoIdx = params.get('autoconvert');
+      if (demoIdx !== null && data.demo_presets && data.demo_presets[Number(demoIdx)]) {
+        const chip = document.querySelector(`.preset-chip[data-idx="${demoIdx}"]`);
+        if (chip) chip.click();
+        await runConvert();
+      }
+    }
+
+    async function runCheck() {
+      const payload = {
+        gpu: document.getElementById('adv-gpu').value,
+        format: document.getElementById('adv-format').value,
+        backend: document.getElementById('adv-backend').value,
+        precision: document.getElementById('adv-precision').value,
+      };
+      const res = await fetch('/api/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const r = await res.json();
+
+      document.getElementById('kpi-arch').textContent = r.architecture;
+      document.getElementById('kpi-sm').textContent = `${r.target_gpu} · ${r.sm} (${r.vram_gb} GB)`;
+      document.getElementById('kpi-driver').textContent = '>= ' + r.min_driver_required;
+      document.getElementById('kpi-host-driver').textContent = r.host_driver ? `Local: ${r.host_driver}` : 'No local driver';
+      document.getElementById('kpi-cuda').textContent = `CUDA ${r.recommended_cuda} / cuDNN ${r.recommended_cudnn}`;
+      document.getElementById('kpi-trt').textContent = `TensorRT ${r.recommended_tensorrt}`;
+      document.getElementById('kpi-backend').textContent = r.recommended_backend.toUpperCase();
+      document.getElementById('kpi-prec').textContent = r.recommended_precisions.join(', ').toUpperCase();
+      document.getElementById('adv-triton-image').textContent = r.triton_docker_image;
+
+      const badge = document.getElementById('adv-driver-badge');
+      badge.textContent = 'Driver: ' + r.driver_status.replace('_', ' ');
+      badge.className = 'badge ' + (r.driver_status === 'ok' || r.driver_status === 'not_required' ? 'badge-ok' : 'badge-warn');
+
+      const missingSet = new Set(r.missing_packages || []);
+      document.getElementById('adv-libs-body').innerHTML = (r.pip_install_plan || []).map(step => {
+        const missing = step.packages.filter(p => missingSet.has(p));
+        const statusBadge = missing.length === 0
+          ? '<span class="badge badge-ok">Installed</span>'
+          : `<span class="badge badge-warn">${missing.length} Missing</span>`;
+        const extra = step.extra_args && step.extra_args.length ? `<div style="color:var(--cyan);font-size:11.5px;margin-top:2px;"><code>${step.extra_args.join(' ')}</code></div>` : '';
+        return `
+          <tr>
+            <td><strong>${step.group}</strong></td>
+            <td><code>${step.packages.join(', ')}</code>${extra}</td>
+            <td>${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const warnings = [r.driver_install_hint, ...(r.warnings || [])].filter(Boolean);
+      const wBox = document.getElementById('adv-warnings-box');
+      if (warnings.length) {
+        wBox.style.display = 'block';
+        document.getElementById('adv-warnings-list').innerHTML = warnings.map(w => `<li>${w}</li>`).join('');
+      } else {
+        wBox.style.display = 'none';
+      }
+    }
+
+    async function previewInstall() {
+      const payload = {
+        gpu: document.getElementById('adv-gpu').value,
+        format: document.getElementById('adv-format').value,
+        backend: document.getElementById('adv-backend').value,
+        dry_run: true,
+      };
+      const res = await fetch('/api/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      document.getElementById('install-preview').style.display = 'block';
+      document.getElementById('install-cmd-text').textContent = data.commands.map(c => '$ ' + c.join(' ')).join('\n');
+    }
+
+    async function runConvert() {
+      const btn = document.getElementById('btn-convert');
+      const badge = document.getElementById('conv-status-badge');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Converting model to NVIDIA Triton...';
+      badge.className = 'badge badge-warn';
+      badge.textContent = 'Running...';
+
+      try {
+        const payload = {
+          model_path: document.getElementById('conv-model').value,
+          gpu_name: document.getElementById('conv-gpu').value,
+          model_format: document.getElementById('conv-format').value,
+          annotation_type: document.getElementById('conv-annotation').value,
+          dataset_dir: document.getElementById('conv-dataset').value || null,
+          backend: document.getElementById('conv-backend').value,
+          precision: document.getElementById('conv-precision').value,
+          imgsz: Number(document.getElementById('conv-imgsz').value) || 640,
+          max_batch_size: Number(document.getElementById('conv-batch').value) || 8,
+          output_dir: document.getElementById('conv-output').value || './triton_output',
+          include_ensemble: document.getElementById('conv-ensemble').checked,
+          run_parity_check: document.getElementById('conv-verify').checked,
+        };
+        const res = await fetch('/api/convert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Conversion failed');
+        }
+
+        badge.className = 'badge badge-ok';
+        badge.textContent = 'Success';
+        document.getElementById('res-name').textContent = data.model_name;
+        document.getElementById('res-format').textContent = `Format: ${data.detected_format}`;
+        document.getElementById('res-backend').textContent = data.backend.toUpperCase();
+        document.getElementById('res-ensemble').textContent = data.ensemble_name ? `Ensemble: ${data.ensemble_name}` : 'Raw model';
+
+        const pStatus = data.parity_report?.status || 'skipped';
+        const cos = data.parity_report?.parity?.cosine_similarity;
+        document.getElementById('res-parity').textContent = cos ? `PASSED (cos ${cos})` : pStatus.toUpperCase();
+        document.getElementById('res-latency').textContent = data.parity_report?.cpu_latency_ms
+          ? `ORT CPU: ${data.parity_report.cpu_latency_ms} ms`
+          : 'No timing';
+        document.getElementById('res-classes').textContent = `${data.num_classes} classes`;
+        document.getElementById('res-task').textContent = `Task: ${data.task_type}`;
+
+        STATE.filePreviews = data.file_previews || {};
+        const keys = Object.keys(STATE.filePreviews);
+        const chipsEl = document.getElementById('res-file-chips');
+        chipsEl.innerHTML = keys.map((k, idx) => `<button class="file-chip ${idx === 0 ? 'active' : ''}" data-key="${k}">${k}</button>`).join('');
+        chipsEl.querySelectorAll('.file-chip').forEach(c => {
+          c.addEventListener('click', () => {
+            chipsEl.querySelectorAll('.file-chip').forEach(x => x.classList.remove('active'));
+            c.classList.add('active');
+            document.getElementById('res-file-viewer').textContent = STATE.filePreviews[c.dataset.key];
+          });
+        });
+        if (keys.length) {
+          document.getElementById('res-file-viewer').textContent = STATE.filePreviews[keys[0]];
+        }
+
+        const wBox = document.getElementById('conv-warnings-box');
+        if (data.warnings && data.warnings.length) {
+          wBox.style.display = 'block';
+          document.getElementById('conv-warnings-list').innerHTML = data.warnings.map(w => `<li>${w}</li>`).join('');
+        } else {
+          wBox.style.display = 'none';
+        }
+      } catch (err) {
+        badge.className = 'badge badge-err';
+        badge.textContent = 'Error';
+        document.getElementById('res-file-viewer').textContent = 'ERROR: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Convert Model to NVIDIA Triton';
+      }
+    }
+
+    document.getElementById('btn-check').addEventListener('click', runCheck);
+    document.getElementById('adv-gpu').addEventListener('change', runCheck);
+    document.getElementById('adv-format').addEventListener('change', runCheck);
+    document.getElementById('adv-backend').addEventListener('change', runCheck);
+    document.getElementById('btn-dry-install').addEventListener('click', previewInstall);
+    document.getElementById('btn-convert').addEventListener('click', runConvert);
+
+    bootstrap();
+  </script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+# NVIDIA GPU -> Compute Capability -> Driver / CUDA / TensorRT / Triton Compatibility Matrix
+# Each architecture profile defines the recommended software stack and minimum host driver.
+
+architectures:
+  blackwell_consumer:
+    name: "Blackwell (Consumer)"
+    compute_capability: "12.0"
+    sm: "sm_120"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8", "fp8"]
+    min_driver_linux: "570.86"
+    min_driver_windows: "572.16"
+    recommended_cuda: "12.8"
+    cudnn: "9.7"
+    tensorrt: "10.8.0"
+    triton_image: "nvcr.io/nvidia/tritonserver:25.02-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu128"
+    onnxruntime_package: "onnxruntime-gpu>=1.21.0"
+    notes: "Requires CUDA 12.8+ and PyTorch 2.7+ (cu128) for native sm_120 kernels."
+
+  blackwell_datacenter:
+    name: "Blackwell (Datacenter)"
+    compute_capability: "10.0"
+    sm: "sm_100"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8", "fp8"]
+    min_driver_linux: "570.86"
+    min_driver_windows: "572.16"
+    recommended_cuda: "12.8"
+    cudnn: "9.7"
+    tensorrt: "10.8.0"
+    triton_image: "nvcr.io/nvidia/tritonserver:25.02-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu128"
+    onnxruntime_package: "onnxruntime-gpu>=1.21.0"
+    notes: "Requires CUDA 12.8+ and Triton 25.01+ for native sm_100 TensorRT support."
+
+  hopper:
+    name: "Hopper"
+    compute_capability: "9.0"
+    sm: "sm_90"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8", "fp8"]
+    min_driver_linux: "550.54"
+    min_driver_windows: "551.61"
+    recommended_cuda: "12.4"
+    cudnn: "9.1"
+    tensorrt: "10.3.0"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.08-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu124"
+    onnxruntime_package: "onnxruntime-gpu>=1.19.0"
+    notes: "Supports FP8 Tensor Cores and Transformer Engine optimizations."
+
+  ada:
+    name: "Ada Lovelace"
+    compute_capability: "8.9"
+    sm: "sm_89"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8", "fp8"]
+    min_driver_linux: "535.104"
+    min_driver_windows: "536.67"
+    recommended_cuda: "12.4"
+    cudnn: "9.1"
+    tensorrt: "10.3.0"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.08-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu124"
+    onnxruntime_package: "onnxruntime-gpu>=1.19.0"
+    notes: "Full FP16/INT8/FP8 Tensor Core acceleration with TensorRT 10.x."
+
+  ampere_dc:
+    name: "Ampere (Datacenter)"
+    compute_capability: "8.0"
+    sm: "sm_80"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8"]
+    min_driver_linux: "525.60"
+    min_driver_windows: "527.41"
+    recommended_cuda: "12.1"
+    cudnn: "8.9"
+    tensorrt: "10.0.1"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.05-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu121"
+    onnxruntime_package: "onnxruntime-gpu>=1.18.0"
+    notes: "Supports Multi-Instance GPU (MIG) and hardware-compatible TensorRT plans."
+
+  ampere_ga10x:
+    name: "Ampere (RTX 30 / A10 / A40)"
+    compute_capability: "8.6"
+    sm: "sm_86"
+    supported_precisions: ["fp32", "fp16", "bf16", "int8"]
+    min_driver_linux: "525.60"
+    min_driver_windows: "527.41"
+    recommended_cuda: "12.1"
+    cudnn: "8.9"
+    tensorrt: "10.0.1"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.05-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu121"
+    onnxruntime_package: "onnxruntime-gpu>=1.18.0"
+    notes: "Great FP16 and INT8 throughput on TensorRT 8.6+ and 10.x."
+
+  turing:
+    name: "Turing"
+    compute_capability: "7.5"
+    sm: "sm_75"
+    supported_precisions: ["fp32", "fp16", "int8"]
+    min_driver_linux: "525.60"
+    min_driver_windows: "527.41"
+    recommended_cuda: "12.1"
+    cudnn: "8.9"
+    tensorrt: "10.0.1"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.05-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu121"
+    onnxruntime_package: "onnxruntime-gpu>=1.18.0"
+    notes: "Supports FP16 and INT8 Tensor Cores (no BF16/FP8)."
+
+  volta:
+    name: "Volta"
+    compute_capability: "7.0"
+    sm: "sm_70"
+    supported_precisions: ["fp32", "fp16"]
+    min_driver_linux: "525.60"
+    min_driver_windows: "527.41"
+    recommended_cuda: "11.8"
+    cudnn: "8.9"
+    tensorrt: "8.6.1"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.01-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cu118"
+    onnxruntime_package: "onnxruntime-gpu==1.17.1"
+    notes: "Volta GPUs (V100) are best paired with CUDA 11.8 / TensorRT 8.6 (TRT 10 dropped sm_70)."
+
+  jetson_orin:
+    name: "Jetson Orin (Ampere Embedded)"
+    compute_capability: "8.7"
+    sm: "sm_87"
+    supported_precisions: ["fp32", "fp16", "int8"]
+    min_driver_linux: "JetPack 6.0 (L4T R36.3)"
+    min_driver_windows: "N/A (Linux ARM64)"
+    recommended_cuda: "12.2"
+    cudnn: "8.9"
+    tensorrt: "8.6.2"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.04-py3-igpu"
+    pytorch_index_url: "https://pypi.jetson-ai-lab.dev/jp6/cu122"
+    onnxruntime_package: "onnxruntime-gpu"
+    notes: "Use JetPack 6.x iGPU Triton container on Jetson Orin; build TensorRT .plan directly on Jetson."
+
+  jetson_xavier:
+    name: "Jetson Xavier (Volta Embedded)"
+    compute_capability: "7.2"
+    sm: "sm_72"
+    supported_precisions: ["fp32", "fp16", "int8"]
+    min_driver_linux: "JetPack 5.1.2 (L4T R35.4)"
+    min_driver_windows: "N/A (Linux ARM64)"
+    recommended_cuda: "11.4"
+    cudnn: "8.6"
+    tensorrt: "8.5.2"
+    triton_image: "nvcr.io/nvidia/tritonserver:23.08-py3-igpu"
+    pytorch_index_url: "https://pypi.jetson-ai-lab.dev/jp5/cu114"
+    onnxruntime_package: "onnxruntime-gpu"
+    notes: "Use JetPack 5.x iGPU Triton container on Jetson Xavier; build TensorRT .plan directly on device."
+
+  cpu:
+    name: "CPU Only"
+    compute_capability: "N/A"
+    sm: "cpu"
+    supported_precisions: ["fp32"]
+    min_driver_linux: "None"
+    min_driver_windows: "None"
+    recommended_cuda: "None"
+    cudnn: "None"
+    tensorrt: "None"
+    triton_image: "nvcr.io/nvidia/tritonserver:24.08-py3"
+    pytorch_index_url: "https://download.pytorch.org/whl/cpu"
+    onnxruntime_package: "onnxruntime>=1.19.0"
+    notes: "CPU execution uses ONNX Runtime or LibTorch backend in Triton (TensorRT requires an NVIDIA GPU)."
+
+gpus:
+  # Blackwell Consumer
+  "RTX 5090": { architecture: blackwell_consumer, vram_gb: 32, aliases: ["geforce rtx 5090", "nvidia geforce rtx 5090", "5090"] }
+  "RTX 5080": { architecture: blackwell_consumer, vram_gb: 16, aliases: ["geforce rtx 5080", "nvidia geforce rtx 5080", "5080"] }
+  "RTX 5070 Ti": { architecture: blackwell_consumer, vram_gb: 16, aliases: ["geforce rtx 5070 ti", "5070 ti", "5070ti"] }
+  "RTX 5070": { architecture: blackwell_consumer, vram_gb: 12, aliases: ["geforce rtx 5070", "5070"] }
+
+  # Blackwell Datacenter
+  "B200": { architecture: blackwell_datacenter, vram_gb: 192, aliases: ["nvidia b200", "gb200"] }
+  "B100": { architecture: blackwell_datacenter, vram_gb: 192, aliases: ["nvidia b100"] }
+
+  # Hopper
+  "H200": { architecture: hopper, vram_gb: 141, aliases: ["nvidia h200", "h200 sxm"] }
+  "H100": { architecture: hopper, vram_gb: 80, aliases: ["nvidia h100", "h100 pcie", "h100 sxm", "h100 80gb"] }
+
+  # Ada Lovelace
+  "L40S": { architecture: ada, vram_gb: 48, aliases: ["nvidia l40s"] }
+  "L40": { architecture: ada, vram_gb: 48, aliases: ["nvidia l40"] }
+  "L4": { architecture: ada, vram_gb: 24, aliases: ["nvidia l4", "tesla l4"] }
+  "RTX 4090": { architecture: ada, vram_gb: 24, aliases: ["geforce rtx 4090", "nvidia geforce rtx 4090", "4090"] }
+  "RTX 4080 Super": { architecture: ada, vram_gb: 16, aliases: ["rtx 4080", "geforce rtx 4080", "4080", "4080 super"] }
+  "RTX 4070 Ti": { architecture: ada, vram_gb: 12, aliases: ["rtx 4070 ti super", "geforce rtx 4070 ti", "4070 ti", "4070ti"] }
+  "RTX 4070": { architecture: ada, vram_gb: 12, aliases: ["geforce rtx 4070", "rtx 4070 super", "4070"] }
+  "RTX 4060 Ti": { architecture: ada, vram_gb: 16, aliases: ["rtx 4060", "geforce rtx 4060", "4060", "4060 ti"] }
+
+  # Ampere Datacenter
+  "A100": { architecture: ampere_dc, vram_gb: 80, aliases: ["nvidia a100", "a100 80gb", "a100 40gb", "a100-sxm4-80gb", "a100-pcie-40gb"] }
+  "A30": { architecture: ampere_dc, vram_gb: 24, aliases: ["nvidia a30"] }
+
+  # Ampere Workstation / Consumer
+  "A40": { architecture: ampere_ga10x, vram_gb: 48, aliases: ["nvidia a40"] }
+  "A10G": { architecture: ampere_ga10x, vram_gb: 24, aliases: ["nvidia a10g"] }
+  "A10": { architecture: ampere_ga10x, vram_gb: 24, aliases: ["nvidia a10"] }
+  "RTX 3090": { architecture: ampere_ga10x, vram_gb: 24, aliases: ["rtx 3090 ti", "geforce rtx 3090", "3090"] }
+  "RTX 3080": { architecture: ampere_ga10x, vram_gb: 10, aliases: ["rtx 3080 ti", "geforce rtx 3080", "3080"] }
+  "RTX 3070": { architecture: ampere_ga10x, vram_gb: 8, aliases: ["rtx 3070 ti", "geforce rtx 3070", "3070"] }
+  "RTX 3060": { architecture: ampere_ga10x, vram_gb: 12, aliases: ["rtx 3060 ti", "geforce rtx 3060", "3060"] }
+
+  # Turing
+  "T4": { architecture: turing, vram_gb: 16, aliases: ["tesla t4", "nvidia t4"] }
+  "RTX 2080 Ti": { architecture: turing, vram_gb: 11, aliases: ["rtx 2080", "geforce rtx 2080 ti", "2080 ti", "2080"] }
+  "RTX 2070": { architecture: turing, vram_gb: 8, aliases: ["rtx 2070 super", "2070"] }
+  "RTX 2060": { architecture: turing, vram_gb: 6, aliases: ["rtx 2060 super", "2060"] }
+
+  # Volta
+  "V100": { architecture: volta, vram_gb: 32, aliases: ["tesla v100", "nvidia v100", "v100 16gb", "v100 32gb"] }
+
+  # Jetson Embedded
+  "Jetson AGX Orin": { architecture: jetson_orin, vram_gb: 64, aliases: ["jetson orin", "orin", "agx orin", "jetson orin nx", "jetson orin nano"] }
+  "Jetson AGX Xavier": { architecture: jetson_xavier, vram_gb: 32, aliases: ["jetson xavier", "xavier", "agx xavier", "jetson xavier nx"] }
+
+  # CPU
+  "CPU": { architecture: cpu, vram_gb: 0, aliases: ["cpu only", "none", "no gpu"] }

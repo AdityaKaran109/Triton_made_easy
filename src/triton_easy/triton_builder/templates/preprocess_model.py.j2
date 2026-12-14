@@ -1,0 +1,66 @@
+"""Auto-generated Triton Python Backend — Image Preprocessing ({{ model_name }})."""
+
+import io
+import numpy as np
+from PIL import Image
+import triton_python_backend_utils as pb_utils
+
+INPUT_H = {{ input_h }}
+INPUT_W = {{ input_w }}
+OUT_DTYPE = np.{{ np_dtype }}
+
+
+def letterbox_rgb(img: Image.Image, target_h: int, target_w: int) -> np.ndarray:
+    orig_w, orig_h = img.size
+    scale = min(target_w / orig_w, target_h / orig_h)
+    new_w, new_h = int(round(orig_w * scale)), int(round(orig_h * scale))
+    resized = img.resize((new_w, new_h), Image.BILINEAR)
+
+    canvas = Image.new("RGB", (target_w, target_h), (114, 114, 114))
+    pad_x = (target_w - new_w) // 2
+    pad_y = (target_h - new_h) // 2
+    canvas.paste(resized, (pad_x, pad_y))
+
+    arr = np.asarray(canvas, dtype=np.float32) / 255.0
+    arr = np.transpose(arr, (2, 0, 1))  # HWC -> CHW
+    return arr.astype(OUT_DTYPE)
+
+
+class TritonPythonModel:
+    def initialize(self, args):
+        self.target_h = INPUT_H
+        self.target_w = INPUT_W
+
+    def execute(self, requests):
+        responses = []
+        for request in requests:
+            raw_tensor = pb_utils.get_input_tensor_by_name(request, "RAW_IMAGE").as_numpy()
+
+            # Support both batched [B, N] and unbatched [N] byte arrays
+            if raw_tensor.ndim == 1:
+                batch_items = [raw_tensor]
+                batched = False
+            else:
+                batch_items = [raw_tensor[i] for i in range(raw_tensor.shape[0])]
+                batched = True
+
+            processed = []
+            shapes = []
+            for item in batch_items:
+                img = Image.open(io.BytesIO(item.tobytes())).convert("RGB")
+                orig_w, orig_h = img.size
+                shapes.append([orig_h, orig_w])
+                processed.append(letterbox_rgb(img, self.target_h, self.target_w))
+
+            out_img = np.stack(processed, axis=0) if batched else processed[0]
+            out_shape = np.array(shapes, dtype=np.int32) if batched else np.array(shapes[0], dtype=np.int32)
+
+            responses.append(
+                pb_utils.InferenceResponse(
+                    output_tensors=[
+                        pb_utils.Tensor("MODEL_INPUT", out_img),
+                        pb_utils.Tensor("ORIG_SHAPE", out_shape),
+                    ]
+                )
+            )
+        return responses

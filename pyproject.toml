@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "triton-made-easy"
+version = "0.1.0"
+description = "Convert YOLO (v5/v7/v8/v9/v10/v11), ONNX, PyTorch, and TensorFlow models into NVIDIA Triton Inference Server repositories with GPU driver & library resolution."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Triton Made Easy Contributors" }]
+keywords = ["triton", "tensorrt", "yolo", "onnx", "nvidia", "inference", "mlops"]
+dependencies = [
+    "PyYAML>=6.0",
+    "Jinja2>=3.1",
+    "packaging>=23.0",
+]
+
+[project.optional-dependencies]
+ui = ["rich>=13.0"]
+yolo = ["ultralytics>=8.2.0", "onnx>=1.16.0", "onnxsim>=0.4.36"]
+onnx = ["onnx>=1.16.0", "onnxruntime>=1.18.0", "numpy>=1.24.0"]
+tf = ["tf2onnx>=1.16.0"]
+client = ["tritonclient[all]>=2.45.0", "pillow>=10.0.0", "numpy>=1.24.0"]
+dev = ["pytest>=8.0.0", "rich>=13.0"]
+
+[project.scripts]
+triton-easy = "triton_easy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+triton_easy = [
+    "hardware/*.yaml",
+    "triton_builder/templates/*",
+    "triton_builder/templates/**/*",
+    "web_static/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

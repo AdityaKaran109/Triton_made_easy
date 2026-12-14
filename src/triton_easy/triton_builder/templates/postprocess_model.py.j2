@@ -1,0 +1,170 @@
+"""Auto-generated Triton Python Backend — Task Postprocessing ({{ task_type }} / {{ model_format }})."""
+
+import json
+import numpy as np
+import triton_python_backend_utils as pb_utils
+
+TASK_TYPE = "{{ task_type }}"
+MODEL_FORMAT = "{{ model_format }}"
+INPUT_H = {{ input_h }}
+INPUT_W = {{ input_w }}
+CONF_THRESH = 0.25
+IOU_THRESH = 0.45
+CLASS_NAMES = {{ class_names_json }}
+
+
+def _nms_numpy(boxes: np.ndarray, scores: np.ndarray, iou_thresh: float) -> list[int]:
+    if len(boxes) == 0:
+        return []
+    x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+    areas = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
+    order = scores.argsort()[::-1]
+    keep = []
+    while order.size > 0:
+        i = int(order[0])
+        keep.append(i)
+        if order.size == 1:
+            break
+        xx1 = np.maximum(x1[i], x1[order[1:]])
+        yy1 = np.maximum(y1[i], y1[order[1:]])
+        xx2 = np.minimum(x2[i], x2[order[1:]])
+        yy2 = np.minimum(y2[i], y2[order[1:]])
+        w = np.maximum(0.0, xx2 - xx1)
+        h = np.maximum(0.0, yy2 - yy1)
+        inter = w * h
+        iou = inter / (areas[i] + areas[order[1:]] - inter + 1e-6)
+        order = order[np.where(iou <= iou_thresh)[0] + 1]
+    return keep
+
+
+def _scale_boxes(boxes: np.ndarray, orig_h: int, orig_w: int) -> np.ndarray:
+    scale = min(INPUT_W / orig_w, INPUT_H / orig_h)
+    pad_x = (INPUT_W - orig_w * scale) / 2.0
+    pad_y = (INPUT_H - orig_h * scale) / 2.0
+    boxes[:, [0, 2]] = np.clip((boxes[:, [0, 2]] - pad_x) / scale, 0, orig_w)
+    boxes[:, [1, 3]] = np.clip((boxes[:, [1, 3]] - pad_y) / scale, 0, orig_h)
+    return boxes
+
+
+def _decode_yolo(pred: np.ndarray, orig_h: int, orig_w: int) -> tuple[np.ndarray, list[dict]]:
+    """Decode both YOLOv8/v9/v10/v11 [4+C, N] and YOLOv5/v7 [N, 5+C] raw outputs."""
+    arr = pred.astype(np.float32)
+    if arr.ndim == 2:
+        # Detect YOLOv8/v11 transposed layout (rows < cols, e.g., [84, 8400])
+        if MODEL_FORMAT in ("yolov8", "yolov9", "yolov10", "yolov11") or arr.shape[0] < arr.shape[1]:
+            arr = arr.T  # -> [N, 4+C]
+            xywh = arr[:, :4]
+            cls_scores = arr[:, 4:]
+            cls_ids = np.argmax(cls_scores, axis=1)
+            scores = cls_scores[np.arange(len(cls_scores)), cls_ids]
+        else:
+            # YOLOv5 / YOLOv7 [N, 5+C] with objectness at col 4
+            xywh = arr[:, :4]
+            obj = arr[:, 4:5]
+            cls_scores = arr[:, 5:] * obj
+            cls_ids = np.argmax(cls_scores, axis=1)
+            scores = cls_scores[np.arange(len(cls_scores)), cls_ids]
+    else:
+        return np.zeros((0, 6), dtype=np.float32), []
+
+    mask = scores >= CONF_THRESH
+    xywh = xywh[mask]
+    scores = scores[mask]
+    cls_ids = cls_ids[mask]
+
+    if len(xywh) == 0:
+        return np.zeros((0, 6), dtype=np.float32), []
+
+    boxes = np.empty_like(xywh)
+    boxes[:, 0] = xywh[:, 0] - xywh[:, 2] / 2.0
+    boxes[:, 1] = xywh[:, 1] - xywh[:, 3] / 2.0
+    boxes[:, 2] = xywh[:, 0] + xywh[:, 2] / 2.0
+    boxes[:, 3] = xywh[:, 1] + xywh[:, 3] / 2.0
+
+    keep = _nms_numpy(boxes, scores, IOU_THRESH)
+    boxes = _scale_boxes(boxes[keep], orig_h, orig_w)
+    scores = scores[keep]
+    cls_ids = cls_ids[keep]
+
+    dets = np.column_stack([boxes, scores, cls_ids.astype(np.float32)]).astype(np.float32)
+    records = []
+    for row in dets:
+        cid = int(row[5])
+        label = CLASS_NAMES[cid] if 0 <= cid < len(CLASS_NAMES) else f"class_{cid}"
+        records.append(
+            {
+                "bbox_xyxy": [round(float(v), 2) for v in row[:4]],
+                "confidence": round(float(row[4]), 4),
+                "class_id": cid,
+                "label": label,
+            }
+        )
+    return dets, records
+
+
+class TritonPythonModel:
+    def initialize(self, args):
+        self.task_type = TASK_TYPE
+
+    def execute(self, requests):
+        responses = []
+        for request in requests:
+            raw0 = pb_utils.get_input_tensor_by_name(request, "RAW_OUT_0").as_numpy()
+            orig_shape = pb_utils.get_input_tensor_by_name(request, "ORIG_SHAPE").as_numpy()
+
+            if self.task_type == "classification":
+                logits = raw0.astype(np.float32)
+                if logits.ndim == 1:
+                    logits = logits[None, :]
+                exp = np.exp(logits - np.max(logits, axis=1, keepdims=True))
+                probs = exp / np.sum(exp, axis=1, keepdims=True)
+                k = min(5, probs.shape[1])
+                top_idx = np.argsort(-probs, axis=1)[:, :k].astype(np.int32)
+                top_scores = np.take_along_axis(probs, top_idx, axis=1).astype(np.float32)
+                if k < 5:
+                    pad = 5 - k
+                    top_idx = np.pad(top_idx, ((0, 0), (0, pad)), constant_values=-1)
+                    top_scores = np.pad(top_scores, ((0, 0), (0, pad)), constant_values=0.0)
+                responses.append(
+                    pb_utils.InferenceResponse(
+                        output_tensors=[
+                            pb_utils.Tensor("TOP_CLASS_IDS", top_idx),
+                            pb_utils.Tensor("TOP_SCORES", top_scores),
+                        ]
+                    )
+                )
+                continue
+
+            # Detection / Seg / Pose / OBB
+            batched = raw0.ndim >= 3
+            batch_preds = [raw0[i] for i in range(raw0.shape[0])] if batched else [raw0]
+            batch_shapes = [orig_shape[i] for i in range(orig_shape.shape[0])] if batched else [orig_shape]
+
+            all_dets = []
+            all_json = []
+            for pred, shp in zip(batch_preds, batch_shapes):
+                oh, ow = int(shp[0]), int(shp[1])
+                dets, records = _decode_yolo(pred, oh, ow)
+                all_dets.append(dets)
+                all_json.append(json.dumps({"task": self.task_type, "detections": records}).encode("utf-8"))
+
+            max_n = max((len(d) for d in all_dets), default=0)
+            if batched:
+                padded = np.zeros((len(all_dets), max(max_n, 1), 6), dtype=np.float32)
+                for i, d in enumerate(all_dets):
+                    if len(d) > 0:
+                        padded[i, : len(d), :] = d
+                json_arr = np.array([[j] for j in all_json], dtype=object)
+            else:
+                padded = all_dets[0] if len(all_dets[0]) > 0 else np.zeros((0, 6), dtype=np.float32)
+                json_arr = np.array([all_json[0]], dtype=object)
+
+            responses.append(
+                pb_utils.InferenceResponse(
+                    output_tensors=[
+                        pb_utils.Tensor("DETECTIONS", padded),
+                        pb_utils.Tensor("RESULT_JSON", json_arr),
+                    ]
+                )
+            )
+        return responses

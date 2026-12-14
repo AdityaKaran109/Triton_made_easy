@@ -1,0 +1,96 @@
+"""Auto-generated NVIDIA Triton HTTP Client for {{ endpoint_name }} ({{ task_type }})."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import tritonclient.http as httpclient
+
+ENDPOINT_NAME = "{{ endpoint_name }}"
+USE_ENSEMBLE = {{ "True" if use_ensemble else "False" }}
+TASK_TYPE = "{{ task_type }}"
+INPUT_NAME = "{{ client_input_name }}"
+INPUT_SHAPE = {{ client_input_shape }}
+INPUT_DTYPE = "{{ client_input_dtype }}"
+
+
+def load_labels(path: Path) -> list[str]:
+    if path.is_file():
+        return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    return []
+
+
+def run_inference(url: str, image_path: Path | None) -> None:
+    client = httpclient.InferenceServerClient(url=url)
+    if not client.is_server_live():
+        raise RuntimeError(f"Triton server at {url} is not live.")
+    if not client.is_model_ready(ENDPOINT_NAME):
+        raise RuntimeError(f"Model '{ENDPOINT_NAME}' is not ready on {url}.")
+
+    if USE_ENSEMBLE:
+        if image_path is None or not image_path.is_file():
+            raise ValueError("Ensemble endpoint requires `--image <path_to_image>`.")
+        raw_bytes = np.frombuffer(image_path.read_bytes(), dtype=np.uint8)
+        inp_data = raw_bytes[None, :]  # batch=1
+        inp = httpclient.InferInput("RAW_IMAGE", inp_data.shape, "UINT8")
+        inp.set_data_from_numpy(inp_data)
+
+        if TASK_TYPE == "classification":
+            outputs = [
+                httpclient.InferRequestedOutput("TOP_CLASS_IDS"),
+                httpclient.InferRequestedOutput("TOP_SCORES"),
+            ]
+            res = client.infer(model_name=ENDPOINT_NAME, inputs=[inp], outputs=outputs)
+            ids = res.as_numpy("TOP_CLASS_IDS")[0]
+            scores = res.as_numpy("TOP_SCORES")[0]
+            labels = load_labels(Path(__file__).parent / "labels.txt")
+            for cid, sc in zip(ids, scores):
+                if cid < 0:
+                    continue
+                name = labels[cid] if 0 <= cid < len(labels) else f"class_{cid}"
+                print(f"  {name} (id={cid}): {sc:.4f}")
+        else:
+            outputs = [
+                httpclient.InferRequestedOutput("DETECTIONS"),
+                httpclient.InferRequestedOutput("RESULT_JSON"),
+            ]
+            res = client.infer(model_name=ENDPOINT_NAME, inputs=[inp], outputs=outputs)
+            raw_json = res.as_numpy("RESULT_JSON")[0][0]
+            parsed = json.loads(raw_json.decode("utf-8") if isinstance(raw_json, bytes) else str(raw_json))
+            print(json.dumps(parsed, indent=2))
+    else:
+        # Raw model inference
+        shape = [1 if d <= 0 else d for d in INPUT_SHAPE]
+        if image_path and image_path.is_file() and len(shape) == 4:
+            from PIL import Image
+
+            h, w = shape[2], shape[3]
+            img = Image.open(image_path).convert("RGB").resize((w, h))
+            arr = (np.asarray(img, dtype=np.float32).transpose(2, 0, 1) / 255.0)[None, ...]
+        else:
+            arr = np.zeros(shape, dtype=np.float32)
+
+        np_dtype = np.float16 if INPUT_DTYPE == "FP16" else np.float32
+        arr = arr.astype(np_dtype)
+        inp = httpclient.InferInput(INPUT_NAME, arr.shape, INPUT_DTYPE)
+        inp.set_data_from_numpy(arr)
+        res = client.infer(model_name=ENDPOINT_NAME, inputs=[inp])
+        for out in res.get_response()["outputs"]:
+            name = out["name"]
+            val = res.as_numpy(name)
+            print(f"Output '{name}': shape={val.shape}, dtype={val.dtype}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run inference against Triton Inference Server.")
+    parser.add_argument("--url", default="localhost:8000", help="Triton HTTP endpoint (host:port)")
+    parser.add_argument("--image", type=Path, default=None, help="Path to test image")
+    args = parser.parse_args()
+    run_inference(args.url, args.image)
+
+
+if __name__ == "__main__":
+    main()
